@@ -664,6 +664,7 @@ export class UsersService {
     email: string,
     ip: string,
     userAgent: string | undefined,
+    frontendBaseUrl?: string,
   ): Promise<void> {
     if (!isEmail(email)) {
       // No user ID known yet, log without it
@@ -733,6 +734,7 @@ export class UsersService {
         email,
         user.username,
         token,
+        frontendBaseUrl,
       );
       await this.createPasswordResetLog(
         UserResetPasswordLogType.RequestSuccess,
