@@ -19,12 +19,13 @@ import {
   Post,
   Put,
   Query,
+  Req,
   Res,
   Redirect,
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Response } from 'express';
+import { Request, Response } from 'express';
 import path from 'node:path';
 import { AuthenticationRequiredError } from '../auth/auth.error';
 import { AuthService } from '../auth/auth.service';
@@ -76,6 +77,24 @@ export class UsersController {
     private readonly oauthService: OAuthService,
   ) {}
 
+  // The public origin used to build links we send outside the app (OAuth redirects, the
+  // password-reset email). Prefer an explicitly configured frontendBaseUrl, but fall back to
+  // the incoming request's own origin (honouring X-Forwarded-Proto/Host behind a proxy) so no
+  // global URL has to be configured — the service stays domain-agnostic.
+  private resolveFrontendBaseUrl(req: Request): string {
+    const configured = this.configService.get<string>('frontendBaseUrl');
+    if (configured && configured.trim() !== '') return configured;
+    const fwdProto = (req.headers['x-forwarded-proto'] as string | undefined)
+      ?.split(',')[0]
+      ?.trim();
+    const fwdHost = (req.headers['x-forwarded-host'] as string | undefined)
+      ?.split(',')[0]
+      ?.trim();
+    const proto = fwdProto || req.protocol;
+    const host = fwdHost || req.get('host');
+    return `${proto}://${host}`;
+  }
+
   @ResourceOwnerIdGetter('user')
   async getUserOwner(userId: number): Promise<number | undefined> {
     return userId;
@@ -117,6 +136,7 @@ export class UsersController {
     @Query('state') state: string,
     @Ip() ip: string,
     @Headers('User-Agent') userAgent: string | undefined,
+    @Req() req: Request,
     @Res() res: Response,
   ) {
     const provider = this.oauthService.getProvider(providerId);
@@ -148,7 +168,7 @@ export class UsersController {
 
       // 重定向到前端应用的页面
       const frontendRedirectUrl = new URL(
-        this.configService.getOrThrow('frontendBaseUrl'),
+        this.resolveFrontendBaseUrl(req),
       );
       frontendRedirectUrl.pathname = this.configService.getOrThrow(
         'frontendOAuthSuccessPath',
@@ -175,7 +195,7 @@ export class UsersController {
     } catch (error: any) {
       // 错误处理
       const errorUrl = new URL(
-        this.configService.getOrThrow('frontendBaseUrl'),
+        this.resolveFrontendBaseUrl(req),
       );
       errorUrl.pathname = this.configService.getOrThrow(
         'frontendOAuthErrorPath',
@@ -376,8 +396,14 @@ export class UsersController {
     @Body() { email }: ResetPasswordRequestRequestDto,
     @Ip() ip: string,
     @Headers('User-Agent') userAgent: string | undefined,
+    @Req() req: Request,
   ): Promise<ResetPasswordRequestDto> {
-    await this.usersService.sendResetPasswordEmail(email, ip, userAgent);
+    await this.usersService.sendResetPasswordEmail(
+      email,
+      ip,
+      userAgent,
+      this.resolveFrontendBaseUrl(req),
+    );
     return {
       code: 201,
       message: 'Send email successfully.',

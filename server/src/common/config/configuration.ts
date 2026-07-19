@@ -4,6 +4,9 @@ export default () => {
   return {
     port: parseInt(process.env.PORT || '8080', 10),
     nodeEnv: process.env.NODE_ENV || 'development',
+    // Brand name shown in outgoing emails (subjects and bodies). Configurable so a
+    // deployment isn't hard-branded "Cheese".
+    appName: process.env.APP_NAME || 'MicroTeams',
     jwt: {
       secret: process.env.JWT_SECRET,
       // expiresIn: process.env.JWT_EXPIRES_IN,

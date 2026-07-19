@@ -7,28 +7,34 @@
  *
  */
 
-// It should be noticed that although the check rules are written in code NOW,
-// it is still a good practice to write them in the configuration file, or even database.
-// We plan to do so in the future.
-
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { isEmail } from 'class-validator';
 import { InvalidEmailAddressError } from '../users/users.error';
 import { EmailPolicyViolationError } from './email.error';
 
 @Injectable()
 export class EmailRuleService {
-  constructor() {}
+  // Any valid email address is accepted by default (domain-agnostic). Set
+  // EMAIL_ALLOWED_SUFFIX (e.g. "@example.com") to restrict registration to one
+  // domain; leave it unset/empty to allow all.
+  readonly emailSuffix: string;
 
-  // support only @ruc.edu.cn currently
-  readonly emailSuffix = '@ruc.edu.cn';
+  constructor(private readonly configService: ConfigService) {
+    this.emailSuffix = (
+      this.configService.get<string>('EMAIL_ALLOWED_SUFFIX') || ''
+    ).trim();
+  }
 
   async isEmailSuffixSupported(email: string): Promise<boolean> {
+    if (this.emailSuffix === '') return true; // no restriction configured
     return email.endsWith(this.emailSuffix);
   }
 
   get emailSuffixRule(): string {
-    return `Only ${this.emailSuffix} is supported currently.`;
+    return this.emailSuffix === ''
+      ? 'Any valid email address is supported.'
+      : `Only ${this.emailSuffix} is supported currently.`;
   }
 
   async emailPolicyEnsure(email: string): Promise<void> {

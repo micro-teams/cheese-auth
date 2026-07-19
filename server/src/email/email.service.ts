@@ -24,29 +24,38 @@ export class EmailService {
     email: string,
     username: string,
     token: string,
+    frontendBaseUrl?: string,
   ): Promise<void> {
     await this.emailRuleService.emailPolicyEnsure(email);
+    // Prefer the caller-supplied base URL (derived from the request, so it needs no global
+    // config and stays domain-agnostic); fall back to the configured frontendBaseUrl.
+    const baseUrl =
+      frontendBaseUrl && frontendBaseUrl.trim() !== ''
+        ? frontendBaseUrl
+        : this.configService.get('frontendBaseUrl');
+    const appName = this.configService.get('appName');
     await this.mailerService.sendMail({
       to: email,
-      subject: 'Password Reset',
+      subject: `${appName} Password Reset`,
       template: './password-reset.english.hbs',
       context: {
+        appName,
         username,
         resetUrl:
-          this.configService.get('frontendBaseUrl') +
-          this.configService.get('passwordResetPath') +
-          token,
+          baseUrl + this.configService.get('passwordResetPath') + token,
       },
     });
   }
 
   async sendRegisterCode(email: string, code: string): Promise<void> {
     await this.emailRuleService.emailPolicyEnsure(email);
+    const appName = this.configService.get('appName');
     await this.mailerService.sendMail({
       to: email,
-      subject: 'Register Code',
+      subject: `${appName} Register Code`,
       template: './register-code.english.hbs',
       context: {
+        appName,
         code,
       },
     });
