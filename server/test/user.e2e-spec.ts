@@ -306,12 +306,12 @@ describe('User Module', () => {
       expect(respond.body.code).toEqual(422);
       req.expect(422);
     });
-    it(`should return InvalidNicknameError`, async () => {
+    it(`should accept an arbitrary nickname (no content/length rule)`, async () => {
       const respond1 = await request(app.getHttpServer())
         .post('/users/verify/email')
         //.set('User-Agent', 'PostmanRuntime/7.26.8')
         .send({
-          email: 'another-' + TestEmail,
+          email: 'nick-' + TestEmail,
         });
       expect(respond1.body).toStrictEqual({
         code: 201,
@@ -323,7 +323,7 @@ describe('User Module', () => {
       ).toHaveReturnedTimes(1);
       expect(
         MockedEmailService.mock.instances[0].sendRegisterCode,
-      ).toHaveBeenCalledWith('another-' + TestEmail, expect.any(String));
+      ).toHaveBeenCalledWith('nick-' + TestEmail, expect.any(String));
       const verificationCode = (
         MockedEmailService.mock.instances[0].sendRegisterCode as jest.Mock
       ).mock.calls[0][1];
@@ -331,16 +331,17 @@ describe('User Module', () => {
         .post('/users')
         //.set('User-Agent', 'PostmanRuntime/7.26.8')
         .send({
-          username: TestUsername,
+          username: TestUsername + '_nick',
           nickname: 'test user',
           password: 'abc123456!!!',
-          email: 'another-' + TestEmail,
+          email: 'nick-' + TestEmail,
           emailCode: verificationCode,
         });
       const respond = await req;
-      expect(respond.body.message).toMatch(/^InvalidNicknameError: /);
-      expect(respond.body.code).toEqual(422);
-      req.expect(422);
+      expect(respond.body.message).toStrictEqual('Register successfully.');
+      expect(respond.body.code).toEqual(201);
+      req.expect(201);
+      expect(respond.body.data.user.nickname).toBe('test user');
     });
     it(`should return InvalidPasswordError`, async () => {
       const respond1 = await request(app.getHttpServer())

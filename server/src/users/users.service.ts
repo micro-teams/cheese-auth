@@ -38,7 +38,6 @@ import {
   InvalidCredentialsError,
   InvalidEmailAddressError,
   InvalidEmailSuffixError,
-  InvalidNicknameError,
   InvalidPasswordError,
   InvalidUsernameError,
   UserAlreadyFollowedError,
@@ -334,23 +333,6 @@ export class UsersService {
   }
 
   /**
-   * Validates if a string is a valid nickname according to the defined rules.
-   * @param nickname - The nickname string to validate.
-   * @returns True if valid, false otherwise.
-   */
-  private isValidNickname(nickname: string): boolean {
-    // Allows letters, numbers, underscore, and common CJK Unified Ideographs
-    return /^[a-zA-Z0-9_\u4e00-\u9fa5]{1,16}$/.test(nickname);
-  }
-
-  /**
-   * Rule description for valid nicknames.
-   */
-  get nicknameRule(): string {
-    return 'Nickname must be 1-16 characters long and can only contain letters, numbers, underscores, and Chinese characters.';
-  }
-
-  /**
    * Validates if a string is a valid password according to the defined rules.
    * @param password - The password string to validate.
    * @returns True if valid, false otherwise.
@@ -390,7 +372,7 @@ export class UsersService {
    * @param ip - The IP address of the registration attempt.
    * @param userAgent - The user agent of the registration attempt (optional).
    * @returns The newly created user's DTO.
-   * @throws InvalidUsernameError, InvalidNicknameError, InvalidPasswordError, InvalidEmailAddressError, InvalidEmailSuffixError, CodeNotMatchError, UsernameAlreadyRegisteredError
+   * @throws InvalidUsernameError, InvalidPasswordError, InvalidEmailAddressError, InvalidEmailSuffixError, CodeNotMatchError, UsernameAlreadyRegisteredError
    */
   async register(
     username: string,
@@ -404,9 +386,6 @@ export class UsersService {
     // Input validation
     if (!this.isValidUsername(username)) {
       throw new InvalidUsernameError(username, this.usernameRule);
-    }
-    if (!this.isValidNickname(nickname)) {
-      throw new InvalidNicknameError(nickname, this.nicknameRule);
     }
     if (!this.isValidPassword(password)) {
       throw new InvalidPasswordError(this.passwordRule);
@@ -883,7 +862,6 @@ export class UsersService {
    * @param avatarId - The ID of the new avatar.
    * @throws UserIdNotFoundError (if user doesn't exist or is inactive)
    * @throws AvatarNotFoundError (if the new avatarId doesn't exist)
-   * @throws InvalidNicknameError
    */
   async updateUserProfile(
     userId: number,
@@ -891,10 +869,6 @@ export class UsersService {
     intro: string,
     avatarId: number,
   ): Promise<void> {
-    if (!this.isValidNickname(nickname)) {
-      throw new InvalidNicknameError(nickname, this.nicknameRule);
-    }
-
     // Use transaction to ensure atomicity of profile update and avatar counts
     await this.prismaService.$transaction(async (prisma) => {
       // Find existing profile and verify user/avatar concurrently
