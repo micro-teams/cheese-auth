@@ -21,3 +21,9 @@ export class InvalidAvatarTypeError extends BaseError {
     super('InvalidAvatarTypeError', `Invalid Avatar type: ${avatarType}`, 400);
   }
 }
+
+export class InvalidImageError extends BaseError {
+  constructor() {
+    super('InvalidImageError', 'The uploaded file is not a readable image', 422);
+  }
+}

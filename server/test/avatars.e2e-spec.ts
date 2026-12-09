@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AvatarType } from '@prisma/client';
+import sharp from 'sharp';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { EmailService } from '../src/email/email.service';
@@ -87,6 +88,34 @@ describe('Avatar Module', () => {
       expect(respond.status).toBe(201);
       expect(respond.body.message).toBe('Upload avatar successfully');
       expect(respond.body.data).toHaveProperty('avatarId');
+      const kept = await request(app.getHttpServer())
+        .get(`/avatars/${respond.body.data.avatarId}`)
+        .buffer(true)
+        .parse((res, callback) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () => callback(null, Buffer.concat(chunks)));
+        });
+      expect(kept.status).toBe(200);
+      expect(kept.headers['content-type']).toMatch(/^image\/jpeg/);
+      const meta = await sharp(kept.body as Buffer).metadata();
+      // 11375 x 8992 in, shrunk to fit 512 x 512 with its aspect kept.
+      expect(meta.width).toBe(512);
+      expect(meta.height).toBeGreaterThanOrEqual(404);
+      expect(meta.height).toBeLessThanOrEqual(405);
+      expect(meta.exif).toBeUndefined();
+      expect((kept.body as Buffer).length).toBeLessThan(200 * 1024);
+    });
+    it('should refuse a file that is not an image', async () => {
+      const respond = await request(app.getHttpServer())
+        .post('/avatars')
+        .set('Authorization', `Bearer ${TestToken}`)
+        .attach('avatar', Buffer.from('not an image'), {
+          filename: 'fake.png',
+          contentType: 'image/png',
+        });
+      expect(respond.status).toBe(422);
+      expect(respond.body.message).toMatch(/^InvalidImageError: /);
     });
     it('should return AuthenticationRequiredError when no token is provided', async () => {
       const respond = await request(app.getHttpServer())
