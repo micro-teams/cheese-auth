@@ -72,9 +72,26 @@ export class SessionService {
     );
   }
 
-  // After refreshing the session, the old refresh token is revoked.
+  // How long the refresh token that was just replaced stays usable. See refreshSession().
+  private readonly reuseSeconds = parseInt(
+    process.env.REFRESH_TOKEN_REUSE_SECONDS || '3600',
+    10,
+  );
+
+  // Rotates the session's refresh token: the token presented is spent and a new one is issued
+  // with a fresh access token.
+  //
+  // The token just replaced is still accepted for reuseSeconds after it was replaced, as long as
+  // its successor has not been used: it gets the same successor back, and a fresh access token.
+  // A client loses the successor when the response is lost on the way back, when two refreshes
+  // (two tabs, two requests) race with the same cookie, or when it dies before the new cookie is
+  // saved; a strictly single-use token signed every one of them out, although its session was
+  // valid. A token any older, or the replaced one after its successor was used or after the
+  // window, is a token presented twice by two parties, so one of them stole it: the session is
+  // revoked, and both have to sign in again.
+  //
   // Returns:
-  //     item1: A new refresh token.
+  //     item1: The current refresh token.
   //     item2: The access token of the session.
   async refreshSession(
     oldRefreshToken: string,
@@ -97,7 +114,7 @@ export class SessionService {
       'auth/session:refresh',
       sessionId,
     );
-    let session = await this.prismaService.session.findUnique({
+    const session = await this.prismaService.session.findUnique({
       where: { id: sessionId },
     });
     /* istanbul ignore if */
@@ -118,22 +135,23 @@ export class SessionService {
     if (session.revoked) {
       throw new SessionRevokedError();
     }
+    const authorization = JSON.parse(session.authorization) as Authorization;
     const oldRefreshTokenSignedAt =
       this.authService.decode(oldRefreshToken).signedAt;
     if (oldRefreshTokenSignedAt < session.lastRefreshedAt) {
-      throw new RefreshTokenAlreadyUsedError();
+      return this.refreshReplaced(
+        oldRefreshToken,
+        sessionId,
+        authorization,
+        accessTokenValidSeconds,
+      );
     }
-    const authorization = JSON.parse(session.authorization) as Authorization;
-    const refreshAuthorization = this.getRefreshAuthorization(
-      session.userId,
-      session.id,
-    );
 
     // get the current time before signing to ensure
     // sign time of a refreshToken >= lastRefreshedAt
     const lastRefreshedAt = new Date().getTime();
     const newRefreshToken = this.authService.sign(
-      refreshAuthorization,
+      this.getRefreshAuthorization(session.userId, session.id),
       refreshTokenValidSeconds,
     );
     const accessToken = this.authService.sign(
@@ -141,23 +159,69 @@ export class SessionService {
       accessTokenValidSeconds,
     );
 
-    // Update lastRefreshedAt
-    session = await this.prismaService.session.update({
-      where: { id: sessionId },
-      data: { lastRefreshedAt: lastRefreshedAt },
+    // Only one refresh of the same token rotates: the update applies only while lastRefreshedAt
+    // is still the one read above. A refresh that lost the race waits here for the winner's row
+    // lock, finds nothing to update, and is then a refresh of the token just replaced.
+    const rotated = await this.prismaService.$transaction(async (tx) => {
+      const { count } = await tx.session.updateMany({
+        where: { id: sessionId, lastRefreshedAt: session.lastRefreshedAt },
+        data: { lastRefreshedAt: lastRefreshedAt },
+      });
+      if (count === 0) return false;
+      await tx.sessionRefreshLog.create({
+        data: {
+          sessionId: session.id,
+          oldRefreshToken: oldRefreshToken,
+          newRefreshToken: newRefreshToken,
+          accessToken: accessToken,
+        },
+      });
+      return true;
     });
-
-    // Insert a log
-    await this.prismaService.sessionRefreshLog.create({
-      data: {
-        sessionId: session.id,
-        oldRefreshToken: oldRefreshToken,
-        newRefreshToken: newRefreshToken,
-        accessToken: accessToken,
-      },
-    });
-
+    if (!rotated) {
+      return this.refreshReplaced(
+        oldRefreshToken,
+        sessionId,
+        authorization,
+        accessTokenValidSeconds,
+      );
+    }
     return [newRefreshToken, accessToken];
+  }
+
+  // A refresh with a token that has been replaced: the successor again if this is the token the
+  // last rotation replaced, within the window; otherwise the session is revoked.
+  private async refreshReplaced(
+    oldRefreshToken: string,
+    sessionId: number,
+    authorization: Authorization,
+    accessTokenValidSeconds: number,
+  ): Promise<[string, string]> {
+    const session = await this.prismaService.session.findUnique({
+      where: { id: sessionId },
+    });
+    const last = await this.prismaService.sessionRefreshLog.findFirst({
+      where: { sessionId },
+      orderBy: { id: 'desc' },
+    });
+    if (
+      session != undefined &&
+      !session.revoked &&
+      last != undefined &&
+      last.oldRefreshToken === oldRefreshToken &&
+      Date.now() - Number(session.lastRefreshedAt) <= this.reuseSeconds * 1000
+    ) {
+      const accessToken = this.authService.sign(
+        authorization,
+        accessTokenValidSeconds,
+      );
+      return [last.newRefreshToken, accessToken];
+    }
+    await this.prismaService.session.update({
+      where: { id: sessionId },
+      data: { revoked: true },
+    });
+    throw new RefreshTokenAlreadyUsedError();
   }
 
   async revokeSession(refreshToken: string): Promise<void> {
