@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Avatar, AvatarType } from '@prisma/client';
 import { Mutex } from 'async-mutex';
 import { readdirSync } from 'fs';
@@ -24,9 +24,11 @@ export async function shrinkAvatar(
   path: string,
 ): Promise<{ path: string; filename: string }> {
   try {
-    const meta = await sharp(path).metadata();
+    // failOn 'error': a picture with a recoverable flaw (a truncated JPEG, a bad marker) that
+    // every viewer shows anyway is shrunk rather than refused.
+    const meta = await sharp(path, { failOn: 'error' }).metadata();
     const animated = meta.format === 'gif' && (meta.pages ?? 1) > 1;
-    let image = sharp(path, { animated })
+    let image = sharp(path, { animated, failOn: 'error' })
       .rotate()
       .resize(AVATAR_SIDE, AVATAR_SIDE, {
         fit: 'inside',
@@ -47,7 +49,8 @@ export async function shrinkAvatar(
     const shrunk = join(dirname(path), filename);
     await image.toFile(shrunk);
     return { path: shrunk, filename };
-  } catch {
+  } catch (e) {
+    new Logger('AvatarsService').warn(`upload refused: ${String(e)}`);
     throw new InvalidImageError();
   } finally {
     await unlink(path).catch(() => undefined);
