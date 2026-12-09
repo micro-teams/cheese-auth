@@ -76,7 +76,7 @@ jobs:
           max_tries=10
           tries=0
           until [ $(docker compose ps | grep -c 'healthy') -eq \
-              $(docker compose ps -q | wc -l) ] || [ $tries -eq $max_tries ]; do
+              $(docker compose ps --all -q | wc -l) ] || [ $tries -eq $max_tries ]; do
             echo "Waiting for all services to become healthy... (try $((tries+1))/$max_tries)"
             sleep 5
             tries=$((tries+1))
@@ -102,6 +102,10 @@ jobs:
 
       - name: Run Test
         run: docker compose exec cheese-auth pnpm run test:cov
+
+      - name: Show cheese-auth logs on failure
+        if: failure()
+        run: docker compose ps --all && docker compose logs cheese-auth
 
       - name: Build and push multi-arch image
         if: github.event_name == 'push'
