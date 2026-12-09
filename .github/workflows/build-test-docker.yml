@@ -63,7 +63,10 @@ jobs:
         run: cp sample.env .env
 
       - name: Set cheese-auth image tag for testing
-        run: echo "CHEESE_AUTH_TAG=test-latest" >> .env
+        # printf starts on a new line: sample.env may lack a trailing newline,
+        # which would glue this onto the previous variable and silently make
+        # compose pull the published :main image instead of the one built above.
+        run: printf '\nCHEESE_AUTH_TAG=test-latest\n' >> .env
 
       - name: Start compose for testing
         run: |
