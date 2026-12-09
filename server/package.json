@@ -51,7 +51,8 @@
     "multer": "^2.5.0",
     "nodemailer": "^10.6.5",
     "prisma-json-types-generator": "^6.0.1",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

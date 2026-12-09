@@ -36,7 +36,7 @@ export class AvatarsController {
     @UploadedFile() file: Express.Multer.File,
     @Headers('Authorization') @AuthToken() auth: string,
   ): Promise<UploadAvatarResponseDto> {
-    const avatar = await this.avatarsService.save(file.path, file.filename);
+    const avatar = await this.avatarsService.save(file.path);
     return {
       code: 201,
       message: 'Upload avatar successfully',

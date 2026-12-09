@@ -2,9 +2,58 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { Avatar, AvatarType } from '@prisma/client';
 import { Mutex } from 'async-mutex';
 import { readdirSync } from 'fs';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { unlink } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import sharp from 'sharp';
 import { PrismaService } from '../common/prisma/prisma.service';
-import { AvatarNotFoundError } from './avatars.error';
+import { AvatarNotFoundError, InvalidImageError } from './avatars.error';
+
+// The longest side, in pixels, of an uploaded avatar as it is kept. 512 is the largest size
+// avatars are commonly shown at (2x of 256), and a 512 px JPEG is tens of kilobytes: an avatar
+// is fetched by every client that shows the face, so an upload kept as it came, a phone photo of
+// several megabytes, made every one of them download megabytes for one small face.
+export const AVATAR_SIDE = 512;
+
+// Reencodes an uploaded picture as an avatar, in a new file next to it, and removes the upload.
+// The picture is turned upright by its EXIF orientation and shrunk to fit AVATAR_SIDE (a smaller
+// one keeps its size); its metadata, location included, is dropped. An opaque picture becomes a
+// JPEG, one with transparency a PNG, and an animated GIF stays an animated GIF.
+// Returns the new file's path and name. Throws InvalidImageError when the upload is not an image.
+export async function shrinkAvatar(
+  path: string,
+): Promise<{ path: string; filename: string }> {
+  try {
+    const meta = await sharp(path).metadata();
+    const animated = meta.format === 'gif' && (meta.pages ?? 1) > 1;
+    let image = sharp(path, { animated })
+      .rotate()
+      .resize(AVATAR_SIDE, AVATAR_SIDE, {
+        fit: 'inside',
+        withoutEnlargement: true,
+      });
+    let ext: string;
+    if (animated) {
+      image = image.gif();
+      ext = 'gif';
+    } else if (meta.hasAlpha) {
+      image = image.png({ compressionLevel: 9 });
+      ext = 'png';
+    } else {
+      image = image.jpeg({ quality: 85, mozjpeg: true });
+      ext = 'jpg';
+    }
+    const filename = `${randomUUID()}.${ext}`;
+    const shrunk = join(dirname(path), filename);
+    await image.toFile(shrunk);
+    return { path: shrunk, filename };
+  } catch {
+    throw new InvalidImageError();
+  } finally {
+    await unlink(path).catch(() => undefined);
+  }
+}
+
 @Injectable()
 export class AvatarsService implements OnModuleInit {
   constructor(private readonly prismaService: PrismaService) {}
@@ -89,7 +138,8 @@ export class AvatarsService implements OnModuleInit {
     });
   }
 
-  save(path: string, filename: string): Promise<Avatar> {
+  async save(uploaded: string): Promise<Avatar> {
+    const { path, filename } = await shrinkAvatar(uploaded);
     return this.prismaService.avatar.create({
       data: {
         url: path,
