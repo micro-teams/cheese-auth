@@ -1,6 +1,6 @@
 services:
   cheese-auth:
-    image: ghcr.io/sageseekersociety/cheese-auth:${CHEESE_AUTH_TAG:-main}
+    image: ghcr.io/micro-teams/cheese-auth:${CHEESE_AUTH_TAG:-dev}
     env_file: .env
     volumes:
       - type: volume

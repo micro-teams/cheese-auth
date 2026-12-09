@@ -63,7 +63,10 @@ jobs:
         run: cp sample.env .env
 
       - name: Set cheese-auth image tag for testing
-        run: echo "CHEESE_AUTH_TAG=test-latest" >> .env
+        # printf starts on a new line: sample.env may lack a trailing newline,
+        # which would glue this onto the previous variable and silently make
+        # compose pull the published :main image instead of the one built above.
+        run: printf '\nCHEESE_AUTH_TAG=test-latest\n' >> .env
 
       - name: Start compose for testing
         run: |
@@ -73,7 +76,7 @@ jobs:
           max_tries=10
           tries=0
           until [ $(docker compose ps | grep -c 'healthy') -eq \
-              $(docker compose ps -q | wc -l) ] || [ $tries -eq $max_tries ]; do
+              $(docker compose ps --all -q | wc -l) ] || [ $tries -eq $max_tries ]; do
             echo "Waiting for all services to become healthy... (try $((tries+1))/$max_tries)"
             sleep 5
             tries=$((tries+1))
@@ -99,6 +102,10 @@ jobs:
 
       - name: Run Test
         run: docker compose exec cheese-auth pnpm run test:cov
+
+      - name: Show cheese-auth logs on failure
+        if: failure()
+        run: docker compose ps --all && docker compose logs cheese-auth
 
       - name: Build and push multi-arch image
         if: github.event_name == 'push'

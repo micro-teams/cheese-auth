@@ -7,7 +7,7 @@ export class XForwardedForMiddleware implements NestMiddleware {
     const xForwardedFor = req.headers['x-forwarded-for'];
     const ip =
       (Array.isArray(xForwardedFor) ? xForwardedFor[0] : xForwardedFor) ||
-      req.connection.remoteAddress;
+      req.socket.remoteAddress;
     Object.defineProperty(req, 'ip', {
       value: ip,
       writable: false,
