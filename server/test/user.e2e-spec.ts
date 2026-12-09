@@ -862,7 +862,12 @@ describe('User Module', () => {
       ).toHaveReturnedTimes(1);
       expect(
         MockedEmailService.mock.instances[0].sendPasswordResetEmail,
-      ).toHaveBeenCalledWith(TestEmail, TestUsername, expect.any(String));
+      ).toHaveBeenCalledWith(
+        TestEmail,
+        TestUsername,
+        expect.any(String),
+        expect.any(String),
+      );
       const token = (
         MockedEmailService.mock.instances[0].sendPasswordResetEmail as jest.Mock
       ).mock.calls[0][2];
@@ -925,7 +930,12 @@ describe('User Module', () => {
       ).toHaveReturnedTimes(1);
       expect(
         MockedEmailService.mock.instances[0].sendPasswordResetEmail,
-      ).toHaveBeenCalledWith(TestEmail, TestUsername, expect.any(String));
+      ).toHaveBeenCalledWith(
+        TestEmail,
+        TestUsername,
+        expect.any(String),
+        expect.any(String),
+      );
       const token = (
         MockedEmailService.mock.instances[0].sendPasswordResetEmail as jest.Mock
       ).mock.calls[0][2];
@@ -963,7 +973,12 @@ describe('User Module', () => {
       ).toHaveReturnedTimes(1);
       expect(
         MockedEmailService.mock.instances[0].sendPasswordResetEmail,
-      ).toHaveBeenCalledWith(TestEmail, TestUsername, expect.any(String));
+      ).toHaveBeenCalledWith(
+        TestEmail,
+        TestUsername,
+        expect.any(String),
+        expect.any(String),
+      );
       const token = (
         MockedEmailService.mock.instances[0].sendPasswordResetEmail as jest.Mock
       ).mock.calls[0][2];
