@@ -3,7 +3,7 @@ import { MulterModule } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { existsSync, mkdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { AuthModule } from '../auth/auth.module';
 import { PrismaModule } from '../common/prisma/prisma.module';
 import { AvatarsController } from './avatars.controller';
@@ -27,7 +27,7 @@ import { AvatarsService } from './avatars.service';
           return callback(null, dest);
         },
         filename: (req, file, callback) => {
-          const randomName = uuidv4();
+          const randomName = randomUUID();
           callback(null, `${randomName}${extname(file.originalname)}`);
         },
       }),
