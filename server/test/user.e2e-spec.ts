@@ -464,7 +464,7 @@ describe('User Module', () => {
       expect(respond2.body.data.user.username).toBe(TestUsername);
       expect(respond2.body.data.user.nickname).toBe('test_user');
     });
-    it('should return RefreshTokenAlreadyUsedError', async () => {
+    it('should give the same successor again for the token just replaced', async () => {
       const respond2 = await request(app.getHttpServer())
         .post('/users/auth/refresh-token')
         .set(
@@ -472,9 +472,12 @@ describe('User Module', () => {
           `some_cookie=12345;    REFRESH_TOKEN=${TestRefreshTokenOld};    other_cookie=value`,
         )
         .send();
-      expect(respond2.body.message).toMatch(/^RefreshTokenAlreadyUsedError: /);
-      expect(respond2.status).toBe(401);
-      expect(respond2.body.code).toBe(401);
+      expect(respond2.body.message).toBe('Refresh token successfully.');
+      expect(respond2.status).toBe(201);
+      expect(respond2.body.data.accessToken).toBeDefined();
+      expect(respond2.header['set-cookie'][0].split(';')[0].split('=')[1]).toBe(
+        TestRefreshToken,
+      );
     });
     it('should return AuthenticationRequiredError', async () => {
       const respond = await request(app.getHttpServer())
@@ -692,6 +695,68 @@ describe('User Module', () => {
       expect(respond.body.message).toMatch(/^SessionRevokedError: /);
       expect(respond.status).toBe(401);
       expect(respond.body.code).toBe(401);
+    });
+  });
+
+  describe('refresh token reuse', () => {
+    const cookie = (token: string) =>
+      `some_cookie=12345;    REFRESH_TOKEN=${token};    other_cookie=value`;
+    const refreshed = (respond: request.Response) =>
+      respond.header['set-cookie'][0].split(';')[0].split('=')[1];
+    const login = async () => {
+      const respond = await request(app.getHttpServer())
+        .post('/users/auth/login')
+        .send({ username: TestUsername, password: 'abc123456!!!' });
+      expect(respond.status).toBe(201);
+      return refreshed(respond);
+    };
+    const refresh = (token: string) =>
+      request(app.getHttpServer())
+        .post('/users/auth/refresh-token')
+        .set('Cookie', cookie(token))
+        .send();
+
+    it('should rotate once when two refreshes race with the same token', async () => {
+      const token = await login();
+      const [a, b] = await Promise.all([refresh(token), refresh(token)]);
+      expect(a.status).toBe(201);
+      expect(b.status).toBe(201);
+      expect(refreshed(a)).toBe(refreshed(b));
+      const next = await refresh(refreshed(a));
+      expect(next.status).toBe(201);
+    });
+    it('should revoke the session when a token older than the last one replaced is used', async () => {
+      const first = await login();
+      const second = refreshed(await refresh(first));
+      const third = refreshed(await refresh(second));
+      expect(third).toBeDefined();
+      const reused = await refresh(first);
+      expect(reused.body.message).toMatch(/^RefreshTokenAlreadyUsedError: /);
+      expect(reused.status).toBe(401);
+      const current = await refresh(third);
+      expect(current.body.message).toMatch(/^SessionRevokedError: /);
+      expect(current.status).toBe(401);
+    });
+    it('should revoke the session when the token just replaced is used after its successor', async () => {
+      const first = await login();
+      const second = refreshed(await refresh(first));
+      const third = refreshed(await refresh(second));
+      expect((await refresh(third)).status).toBe(201);
+      const reused = await refresh(second);
+      expect(reused.body.message).toMatch(/^RefreshTokenAlreadyUsedError: /);
+      expect(reused.status).toBe(401);
+    });
+    it('should revoke the session when the token just replaced is used after the window', async () => {
+      const first = await login();
+      const second = refreshed(await refresh(first));
+      jest.useFakeTimers({ advanceTimers: true });
+      jest.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
+      const reused = await refresh(first);
+      expect(reused.body.message).toMatch(/^RefreshTokenAlreadyUsedError: /);
+      expect(reused.status).toBe(401);
+      const current = await refresh(second);
+      expect(current.body.message).toMatch(/^SessionRevokedError: /);
+      jest.useRealTimers();
     });
   });
 
