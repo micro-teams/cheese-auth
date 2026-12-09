@@ -15,5 +15,5 @@ generator json {
 }
 datasource db {
   provider = "postgresql"
-  url      = env("PRISMA_DATABASE_URL")
+  // The connection URL (PRISMA_DATABASE_URL) is configured in prisma.config.ts.
 }

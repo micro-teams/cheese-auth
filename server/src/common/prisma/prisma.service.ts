@@ -9,6 +9,7 @@
  */
 
 import { Injectable, OnModuleInit } from '@nestjs/common';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import { UseSoftDelete } from './soft-delete.decorator';
 
@@ -28,6 +29,15 @@ import { UseSoftDelete } from './soft-delete.decorator';
 @PrismaDecorator(UseSoftDelete('UserProfile'))
 @PrismaDecorator(UseSoftDelete('UserFollowingRelationship'))
 export class PrismaClientExtended extends PrismaClient {
+  constructor() {
+    // Prisma 7 connects through a driver adapter instead of the Rust engine.
+    super({
+      adapter: new PrismaPg({
+        connectionString: process.env.PRISMA_DATABASE_URL,
+      }),
+    });
+  }
+
   withoutExtensions() {
     return this;
   }
